@@ -1,0 +1,196 @@
+# Python Chess Engine Architecture & Development Roadmap
+
+A modular, high-performance bitboard-based chess engine implemented in Python. This document outlines the architectural blueprint, design decisions, algorithmic pipelines, and step-by-step roadmap for building, validating, and optimizing the engine from scratch.
+
+---
+
+## 1. Project Overview & Design Philosophy
+
+The primary objective is to build a fully compliant, bug-free, and tournament-ready chess engine supporting the **Universal Chess Interface (UCI)** protocol. 
+
+### Key Design Tenets
+1. **Bitboard Representation:** Represent board state and piece placements using 64-bit integers (`uint64_t` equivalent in Python). Bitwise logic replaces iterative loops for ray casting, piece masking, and attack detection.
+2. **Deterministic Move Generation:** Split move generation into pseudo-legal generation and in-check verification to minimize validation overhead.
+3. **Rigorous Perft Verification:** Zero tolerance for move generation bugs. Every phase is verified against standardized Perft (Performance Test) test suites.
+4. **Negamax with Alpha-Beta Pruning:** Standardized search framework leveraging alpha-beta cutoffs, quiescence search, and heuristic move ordering.
+5. **Clean Modular Architecture:** Strict decoupling between board representation, move generation, search, evaluation, and communication protocol.
+
+---
+
+## 2. Directory Structure & Module Breakdown
+
+```text
+chess_engine/
+│
+├── engine/
+│   ├── __init__.py
+│   ├── types.py            # Enums, constants (Colors, Pieces, Squares, Castling flags)
+│   ├── bitboard.py         # Bit manipulation intrinsics, square masks, attack tables
+│   ├── board.py            # Board state struct, FEN parser/serializer, state stack
+│   ├── move.py             # Move bit-packing, move flags (Promotions, Castling, En Passant)
+│   ├── movegen.py          # Pseudo-legal and legal move generators
+│   ├── perft.py            # Perft testing framework and debugging tools
+│   ├── evaluate.py         # Static evaluation: Material, PSTs, Pawn structure, Mobility
+│   ├── search.py           # Negamax, Alpha-Beta, Quiescence, Iterative Deepening
+│   ├── tt.py               # Transposition table, Zobrist hashing, replacement schemes
+│   └── uci.py              # Universal Chess Interface protocol driver (stdin/stdout)
+│
+├── tests/
+│   ├── test_bitboard.py    # Unit tests for bitwise operations and lookup tables
+│   ├── test_fen.py         # FEN string serialization and deserialization tests
+│   ├── test_perft.py       # Standard Perft test suites (Positions 1 through 6)
+│   └── test_search.py      # Tactical puzzle validation (Mate-in-N, tactical gains)
+│
+├── benchmarks/
+│   └── bench_perft.py      # Speed benchmarks (Nodes Per Second - NPS)
+│
+├── main.py                 # Engine entry point (CLI & UCI bridge)
+└── README.md               # Project documentation and roadmap
+```
+
+---
+
+## 3. Development Roadmap
+
+```
+Phase 1: Board Representation ──► Phase 2: Move Generation ──► Phase 3: Perft Validation
+                                                                         │
+Phase 5: UCI Protocol & GUI   ◄── Phase 4: Evaluation & Search ◄─────────┘
+```
+
+---
+
+### Phase 1: Board Representation & State Management
+- [x] **Square Mapping:** Little-Endian Rank-File (LERF) mapping where `A1 = 0` and `H8 = 63`.
+- [x] **Bitboard Utilities:** Implementation of `set_bit`, `clear_bit`, `get_bit`, `count_bits` (POPCNT), `get_lsb`, and `pop_lsb`.
+- [x] **Board State Model:**
+  - 6 Piece bitboards: Pawns, Knights, Bishops, Rooks, Queens, Kings.
+  - 2 Color bitboards: White, Black.
+  - Game state attributes: Side to move, castling rights (4-bit mask), en passant target square, halfmove clock, fullmove counter.
+- [x] **FEN Parser:** Standardized FEN string ingestion and state reproduction.
+- [ ] **State History & Unmake:** Efficient state pushing/popping using an undo stack to support `make_move()` and `unmake_move()` without cloning deep objects.
+
+---
+
+### Phase 2: Move Generation Pipeline
+Move generation is divided into precomputed lookup tables and dynamic ray casting:
+
+1. **Leaper Pieces (Precomputed Tables):**
+   - **Knights:** 8-direction jump masks precomputed for all 64 squares.
+   - **Kings:** 8 adjacent square masks precomputed for all 64 squares.
+2. **Sliding Pieces:**
+   - **Rooks / Bishops / Queens:** Directional ray-casting algorithms (North, South, East, West, Diagonals) masked with occupancy bitboards.
+3. **Pawns:**
+   - Single pushes (`sq + 8` for White, `sq - 8` for Black) masked with empty squares.
+   - Double pushes from 2nd/7th rank passing through unoccupied squares.
+   - Diagonal captures masked with opponent occupancy.
+   - En Passant captures targeting the active en passant square.
+   - Pawn promotions (to Queen, Rook, Bishop, Knight).
+4. **Castling:**
+   - Kingside and Queenside castling conditioned on:
+     - Castling rights bitflags active.
+     - Intermediate squares completely empty.
+     - King not currently in check and not passing through attacked squares.
+5. **Legality Filter:**
+   - Generate pseudo-legal moves.
+   - Play move via `make_move()`.
+   - Discard move if active king is left in check (`is_square_attacked(king_square, opponent_color)`).
+   - Revert state via `unmake_move()`.
+
+---
+
+### Phase 3: Perft Testing & Movegen Verification
+Perft recursively traverses the move tree up to depth $N$ and counts all leaf nodes. Any discrepancy indicates a bug in move generation or rules compliance.
+
+#### Standard Test Positions:
+1. **Initial Position:** `rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1`
+   - Depth 1: 20
+   - Depth 2: 400
+   - Depth 3: 8,902
+   - Depth 4: 197,281
+   - Depth 5: 4,865,609
+2. **Kiwipete (Complex tactical edge-case test):** `r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1`
+   - Depth 1: 48
+   - Depth 2: 2,039
+   - Depth 3: 97,862
+   - Depth 4: 4,085,603
+3. **Position 3 (Endgame & Promotions):** `8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1`
+4. **Position 4 (Discovered checks & Castling):** `r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1`
+
+---
+
+### Phase 4: Static Evaluation & Search Algorithm
+
+#### 1. Static Evaluation Function
+$$	ext{Score} = \sum (	ext{Material}_{	ext{white}} - 	ext{Material}_{	ext{black}}) + \sum (	ext{PST}_{	ext{white}} - 	ext{PST}_{	ext{black}})$$
+
+* **Material Weights (Centipawns):**
+  - Pawn: $100$
+  - Knight: $320$
+  - Bishop: $330$
+  - Rook: $500$
+  - Queen: $900$
+  - King: $20000$
+* **Piece-Square Tables (PSTs):** Positional bonuses encouraging center control, knight centralization, pawn advancement, and king safety (opening vs. endgame tables).
+
+#### 2. Search Pipeline
+* **Negamax Formulation:** Symmetric search evaluating position relative to the side to move.
+* **Alpha-Beta Pruning:** Eliminates suboptimal branches when $eta \le lpha$.
+* **Quiescence Search:** Evaluates captures recursively at leaf nodes to eliminate the horizon effect.
+* **Move Ordering (Crucial for Alpha-Beta efficiency):**
+  1. PV-Move (Principal Variation from previous iteration / TT).
+  2. MVV-LVA (Most Valuable Victim – Least Valuable Attacker) for captures.
+  3. Killer Moves (quiet moves causing cutoffs at the same depth).
+  4. History Heuristic (quiet moves with proven track record).
+
+---
+
+### Phase 5: Protocol & GUI Integration (UCI)
+
+The engine implements standard Universal Chess Interface commands:
+* `uci` $
+ightarrow$ Outputs engine name, authors, available configuration options, and concludes with `uciok`.
+* `isready` $
+ightarrow$ Responds with `readyok`.
+* `ucinewgame` $
+ightarrow$ Resets internal state, transpositions, and history tables.
+* `position [startpos | fen <FEN>] [moves <m1> ... <mn>]` $
+ightarrow$ Synchronizes board state.
+* `go [wtime <ms>] [btime <ms>] [depth <N>] [movetime <ms>]` $
+ightarrow$ Launches iterative deepening search and streams progress (`info depth ... score cp ... pv ...`).
+* `stop` $
+ightarrow$ Aborts search immediately and returns `bestmove <move>`.
+* `quit` $
+ightarrow$ Graceful termination.
+
+Compatible GUIs for testing and play: **Cutechess**, **Arena**, **BanksiaGUI**, **Lichess Bot API**.
+
+---
+
+## 4. Advanced Optimizations (Planned)
+
+| Feature | Description | Impact |
+| :--- | :--- | :--- |
+| **Zobrist Hashing** | 64-bit pseudo-random keys representing unique board configurations | $O(1)$ state hashing and 3-fold repetition detection |
+| **Transposition Table (TT)** | Hash table storing evaluation scores, search depth, and best move | Avoids redundant subtree searches (1.5x - 3x speedup) |
+| **Iterative Deepening** | Searching depth 1, 2, 3... incrementally | Enables robust time management and improves move ordering |
+| **Null Move Pruning (NMP)** | Passing a turn to establish high-confidence cutoffs | Drastic tree reduction in non-tactical positions |
+| **Late Move Reductions (LMR)** | Searching moves with low heuristic scores at reduced depth | Increases search depth in tactical variations |
+
+---
+
+## 5. Development Workflow
+
+```bash
+# Clone and enter project directory
+cd chess_engine
+
+# Run the test suite
+python -m unittest discover tests
+
+# Run perft validation benchmark
+python benchmarks/bench_perft.py
+
+# Launch engine in UCI mode
+python main.py
+```
