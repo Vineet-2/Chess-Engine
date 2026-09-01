@@ -73,29 +73,25 @@ Phase 5: UCI Protocol & GUI   ◄── Phase 4: Evaluation & Search ◄──�
 ---
 
 ### Phase 2: Move Generation Pipeline
-Move generation is divided into precomputed lookup tables and dynamic ray casting:
-
-1. **Leaper Pieces (Precomputed Tables):**
-   - **Knights:** 8-direction jump masks precomputed for all 64 squares.
-   - **Kings:** 8 adjacent square masks precomputed for all 64 squares.
-2. **Sliding Pieces:**
-   - **Rooks / Bishops / Queens:** Directional ray-casting algorithms (North, South, East, West, Diagonals) masked with occupancy bitboards.
-3. **Pawns:**
-   - Single pushes (`sq + 8` for White, `sq - 8` for Black) masked with empty squares.
-   - Double pushes from 2nd/7th rank passing through unoccupied squares.
-   - Diagonal captures masked with opponent occupancy.
-   - En Passant captures targeting the active en passant square.
-   - Pawn promotions (to Queen, Rook, Bishop, Knight).
-4. **Castling:**
-   - Kingside and Queenside castling conditioned on:
-     - Castling rights bitflags active.
-     - Intermediate squares completely empty.
-     - King not currently in check and not passing through attacked squares.
-5. **Legality Filter:**
-   - Generate pseudo-legal moves.
-   - Play move via `make_move()`.
-   - Discard move if active king is left in check (`is_square_attacked(king_square, opponent_color)`).
-   - Revert state via `unmake_move()`.
+- [x] **Move Representation:** Compact 16-bit integer encoding with flags (Quiet, Double Push, Castles, Captures, EP, Promotions).
+- [x] **Leaper Pieces (Precomputed Tables):**
+  - **Knights:** 8-direction jump masks precomputed for all 64 squares.
+  - **Kings:** 8 adjacent square masks precomputed for all 64 squares.
+- [x] **Sliding Pieces:**
+  - **Rooks / Bishops / Queens:** Directional ray-casting algorithms (North, South, East, West, Diagonals) masked with occupancy bitboards.
+- [x] **Pawns:**
+  - Single pushes (`sq + 8` for White, `sq - 8` for Black) masked with empty squares.
+  - Double pushes from 2nd/7th rank passing through unoccupied squares.
+  - Diagonal captures masked with opponent occupancy.
+  - En Passant captures targeting active en passant square.
+  - Pawn promotions (to Queen, Rook, Bishop, Knight).
+- [x] **Castling:**
+  - Kingside and Queenside castling conditioned on castling rights flags, intermediate squares empty, and transit/destination squares not attacked.
+- [x] **Legality Filter & Board State Mutation:**
+  - Generate pseudo-legal moves.
+  - Execute moves via `make_move()` with incremental Zobrist and bitboard updates.
+  - Discard moves leaving king in check (`is_in_check()`).
+  - Revert moves via `unmake_move()`.
 
 ---
 

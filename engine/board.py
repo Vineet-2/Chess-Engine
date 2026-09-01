@@ -14,6 +14,19 @@ from engine.bitboard import (
     get_lsb,
     set_bit,
 )
+from engine.move import (
+    FLAG_DOUBLE_PAWN_PUSH,
+    FLAG_EP_CAPTURE,
+    FLAG_KING_CASTLE,
+    FLAG_QUEEN_CASTLE,
+    from_square,
+    is_castling,
+    is_en_passant,
+    is_promotion,
+    move_flags,
+    promotion_piece_type,
+    to_square,
+)
 from engine.types import (
     A1,
     A8,
@@ -47,10 +60,19 @@ from engine.types import (
     WHITE,
     WHITE_OO,
     WHITE_OOO,
+    make_square,
     opponent,
+    square_file,
     square_name,
+    square_rank,
 )
-from engine.zobrist import compute_zobrist
+from engine.zobrist import (
+    CASTLING_KEYS,
+    EP_KEYS,
+    PIECE_KEYS,
+    SIDE_KEY,
+    compute_zobrist,
+)
 
 # Standard chess starting FEN string
 STARTING_FEN: Final[str] = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
@@ -58,6 +80,20 @@ STARTING_FEN: Final[str] = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -
 # Dark squares bitmask: a1=0 (dark in standard coordinate system where a1 is black)
 # LERF: a1=0 (dark), b1=1 (light), c1=2 (dark)...
 DARK_SQUARES_BB: Final[int] = 0xAA55AA55AA55AA55
+
+
+def _init_castling_rights_update() -> list[int]:
+    mask = [CASTLE_ALL] * 64
+    mask[A1] = CASTLE_ALL & ~WHITE_OOO  # 15 & ~2 = 13
+    mask[E1] = CASTLE_ALL & ~CASTLE_WHITE  # 15 & ~3 = 12
+    mask[H1] = CASTLE_ALL & ~WHITE_OO   # 15 & ~1 = 14
+    mask[A8] = CASTLE_ALL & ~BLACK_OOO  # 15 & ~8 = 7
+    mask[E8] = CASTLE_ALL & ~CASTLE_BLACK  # 15 & ~12 = 3
+    mask[H8] = CASTLE_ALL & ~BLACK_OO   # 15 & ~4 = 11
+    return mask
+
+
+CASTLING_RIGHTS_UPDATE: Final[list[int]] = _init_castling_rights_update()
 
 
 @dataclass(slots=True)
@@ -325,6 +361,182 @@ class Board:
         self.halfmove_clock = undo.halfmove_clock
         self.zobrist_key = undo.zobrist_key
         return undo
+
+    def make_move(self, move: int) -> bool:
+        """
+        Execute move on board state, update bitboards, castling rights,
+        en passant square, clocks, and incremental Zobrist hash.
+        """
+        from_sq = from_square(move)
+        to_sq = to_square(move)
+        flags = move_flags(move)
+
+        us = self.side_to_move
+        them = opponent(us)
+
+        pt = self.piece_type_at(from_sq)
+        if pt is None:
+            raise ValueError(f"No piece at from_sq {square_name(from_sq)}")
+
+        # Identify captured piece
+        if is_en_passant(move):
+            cap_pt: Optional[int] = PAWN
+        else:
+            cap_pt = self.piece_type_at(to_sq)
+
+        # Save undo state
+        self.push_state(captured_piece=cap_pt)
+
+        # Update clocks
+        if pt == PAWN or cap_pt is not None:
+            self.halfmove_clock = 0
+        else:
+            self.halfmove_clock += 1
+
+        if us == BLACK:
+            self.fullmove_number += 1
+
+        # 1. Remove moving piece from from_sq
+        self.pieces[pt] = clear_bit(self.pieces[pt], from_sq)
+        self.colors[us] = clear_bit(self.colors[us], from_sq)
+        self.zobrist_key ^= PIECE_KEYS[pt][us][from_sq]
+
+        # 2. Remove captured piece
+        if cap_pt is not None:
+            if is_en_passant(move):
+                ep_cap_sq = make_square(square_file(to_sq), square_rank(from_sq))
+                self.pieces[PAWN] = clear_bit(self.pieces[PAWN], ep_cap_sq)
+                self.colors[them] = clear_bit(self.colors[them], ep_cap_sq)
+                self.zobrist_key ^= PIECE_KEYS[PAWN][them][ep_cap_sq]
+            else:
+                self.pieces[cap_pt] = clear_bit(self.pieces[cap_pt], to_sq)
+                self.colors[them] = clear_bit(self.colors[them], to_sq)
+                self.zobrist_key ^= PIECE_KEYS[cap_pt][them][to_sq]
+
+        # 3. Place moved / promoted piece on to_sq
+        dest_pt = promotion_piece_type(move) if is_promotion(move) else pt
+        self.pieces[dest_pt] = set_bit(self.pieces[dest_pt], to_sq)
+        self.colors[us] = set_bit(self.colors[us], to_sq)
+        self.zobrist_key ^= PIECE_KEYS[dest_pt][us][to_sq]
+
+        # 4. Handle Castling rook move
+        if flags == FLAG_KING_CASTLE:
+            if us == WHITE:
+                self.pieces[ROOK] = clear_bit(self.pieces[ROOK], H1)
+                self.colors[WHITE] = clear_bit(self.colors[WHITE], H1)
+                self.pieces[ROOK] = set_bit(self.pieces[ROOK], F1)
+                self.colors[WHITE] = set_bit(self.colors[WHITE], F1)
+                self.zobrist_key ^= PIECE_KEYS[ROOK][WHITE][H1] ^ PIECE_KEYS[ROOK][WHITE][F1]
+            else:
+                self.pieces[ROOK] = clear_bit(self.pieces[ROOK], H8)
+                self.colors[BLACK] = clear_bit(self.colors[BLACK], H8)
+                self.pieces[ROOK] = set_bit(self.pieces[ROOK], F8)
+                self.colors[BLACK] = set_bit(self.colors[BLACK], F8)
+                self.zobrist_key ^= PIECE_KEYS[ROOK][BLACK][H8] ^ PIECE_KEYS[ROOK][BLACK][F8]
+        elif flags == FLAG_QUEEN_CASTLE:
+            if us == WHITE:
+                self.pieces[ROOK] = clear_bit(self.pieces[ROOK], A1)
+                self.colors[WHITE] = clear_bit(self.colors[WHITE], A1)
+                self.pieces[ROOK] = set_bit(self.pieces[ROOK], D1)
+                self.colors[WHITE] = set_bit(self.colors[WHITE], D1)
+                self.zobrist_key ^= PIECE_KEYS[ROOK][WHITE][A1] ^ PIECE_KEYS[ROOK][WHITE][D1]
+            else:
+                self.pieces[ROOK] = clear_bit(self.pieces[ROOK], A8)
+                self.colors[BLACK] = clear_bit(self.colors[BLACK], A8)
+                self.pieces[ROOK] = set_bit(self.pieces[ROOK], D8)
+                self.colors[BLACK] = set_bit(self.colors[BLACK], D8)
+                self.zobrist_key ^= PIECE_KEYS[ROOK][BLACK][A8] ^ PIECE_KEYS[ROOK][BLACK][D8]
+
+        # 5. Update Castling Rights & Zobrist
+        old_castling = self.castling_rights
+        new_castling = old_castling & CASTLING_RIGHTS_UPDATE[from_sq] & CASTLING_RIGHTS_UPDATE[to_sq]
+        if new_castling != old_castling:
+            self.castling_rights = new_castling
+            self.zobrist_key ^= CASTLING_KEYS[old_castling] ^ CASTLING_KEYS[new_castling]
+
+        # 6. Update En Passant & Zobrist
+        if self.en_passant is not None:
+            self.zobrist_key ^= EP_KEYS[square_file(self.en_passant)]
+            self.en_passant = None
+
+        if flags == FLAG_DOUBLE_PAWN_PUSH:
+            ep_sq = (from_sq + to_sq) >> 1
+            self.en_passant = ep_sq
+            self.zobrist_key ^= EP_KEYS[square_file(ep_sq)]
+
+        # 7. Switch side to move & Zobrist
+        self.side_to_move = them
+        self.zobrist_key ^= SIDE_KEY
+
+        # 8. Record repetition history
+        self.repetition_history.append(self.zobrist_key)
+        return True
+
+    def unmake_move(self, move: int) -> None:
+        """
+        Revert move from undo stack, restoring pieces, castling rights,
+        en passant, clocks, and Zobrist key.
+        """
+        them = self.side_to_move
+        us = opponent(them)
+        self.side_to_move = us
+
+        undo = self.pop_state()
+        if self.repetition_history:
+            self.repetition_history.pop()
+
+        if us == BLACK:
+            self.fullmove_number -= 1
+
+        from_sq = from_square(move)
+        to_sq = to_square(move)
+        flags = move_flags(move)
+
+        # 1. Remove piece from to_sq
+        curr_pt = self.piece_type_at(to_sq)
+        if curr_pt is not None:
+            self.pieces[curr_pt] = clear_bit(self.pieces[curr_pt], to_sq)
+            self.colors[us] = clear_bit(self.colors[us], to_sq)
+
+        # 2. Put original piece back on from_sq
+        orig_pt = PAWN if (is_promotion(move) or flags == FLAG_DOUBLE_PAWN_PUSH) else curr_pt
+        if orig_pt is not None:
+            self.pieces[orig_pt] = set_bit(self.pieces[orig_pt], from_sq)
+            self.colors[us] = set_bit(self.colors[us], from_sq)
+
+        # 3. Restore captured piece
+        if undo.captured_piece is not None:
+            if is_en_passant(move):
+                ep_cap_sq = make_square(square_file(to_sq), square_rank(from_sq))
+                self.pieces[PAWN] = set_bit(self.pieces[PAWN], ep_cap_sq)
+                self.colors[them] = set_bit(self.colors[them], ep_cap_sq)
+            else:
+                self.pieces[undo.captured_piece] = set_bit(self.pieces[undo.captured_piece], to_sq)
+                self.colors[them] = set_bit(self.colors[them], to_sq)
+
+        # 4. Restore castling rook
+        if flags == FLAG_KING_CASTLE:
+            if us == WHITE:
+                self.pieces[ROOK] = clear_bit(self.pieces[ROOK], F1)
+                self.colors[WHITE] = clear_bit(self.colors[WHITE], F1)
+                self.pieces[ROOK] = set_bit(self.pieces[ROOK], H1)
+                self.colors[WHITE] = set_bit(self.colors[WHITE], H1)
+            else:
+                self.pieces[ROOK] = clear_bit(self.pieces[ROOK], F8)
+                self.colors[BLACK] = clear_bit(self.colors[BLACK], F8)
+                self.pieces[ROOK] = set_bit(self.pieces[ROOK], H8)
+                self.colors[BLACK] = set_bit(self.colors[BLACK], H8)
+        elif flags == FLAG_QUEEN_CASTLE:
+            if us == WHITE:
+                self.pieces[ROOK] = clear_bit(self.pieces[ROOK], D1)
+                self.colors[WHITE] = clear_bit(self.colors[WHITE], D1)
+                self.pieces[ROOK] = set_bit(self.pieces[ROOK], A1)
+                self.colors[WHITE] = set_bit(self.colors[WHITE], A1)
+            else:
+                self.pieces[ROOK] = clear_bit(self.pieces[ROOK], D8)
+                self.colors[BLACK] = clear_bit(self.colors[BLACK], D8)
+                self.pieces[ROOK] = set_bit(self.pieces[ROOK], A8)
+                self.colors[BLACK] = set_bit(self.colors[BLACK], A8)
 
     def copy(self) -> "Board":
         """Return an independent copy of this Board instance."""
