@@ -68,7 +68,7 @@ Phase 5: UCI Protocol & GUI   ◄── Phase 4: Evaluation & Search ◄──�
   - 2 Color bitboards: White, Black.
   - Game state attributes: Side to move, castling rights (4-bit mask), en passant target square, halfmove clock, fullmove counter.
 - [x] **FEN Parser:** Standardized FEN string ingestion and state reproduction.
-- [ ] **State History & Unmake:** Efficient state pushing/popping using an undo stack to support `make_move()` and `unmake_move()` without cloning deep objects.
+- [x] **State History & Unmake:** Efficient state pushing/popping using an undo stack to support `make_move()` and `unmake_move()` without cloning deep objects.
 
 ---
 

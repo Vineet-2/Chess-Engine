@@ -2,7 +2,12 @@
 Unit tests for Board state inspection, undo history, Zobrist hashing, and draw detection.
 """
 
+import sys
 import unittest
+from pathlib import Path
+
+# Ensure engine package is importable when running directly as a script
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from engine.board import Board, STARTING_FEN
 from engine.types import (

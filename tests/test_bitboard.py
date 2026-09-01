@@ -2,7 +2,12 @@
 Unit tests for bit manipulation primitives and coordinate conversions.
 """
 
+import sys
 import unittest
+from pathlib import Path
+
+# Ensure engine package is importable when running directly as a script
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from engine.bitboard import (
     ALL_SQUARES_BB,
