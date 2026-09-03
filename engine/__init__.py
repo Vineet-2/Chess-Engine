@@ -74,6 +74,13 @@ from engine.tt import (
     TT_UPPERBOUND,
     TranspositionTable,
 )
+from engine.uci import (
+    ENGINE_AUTHOR,
+    ENGINE_NAME,
+    ENGINE_VERSION,
+    UCIEngine,
+    uci_loop,
+)
 from engine.types import (
     A1,
     A8,
@@ -230,4 +237,10 @@ __all__ = [
     # Search
     "Searcher",
     "SearchResult",
+    # UCI Protocol
+    "UCIEngine",
+    "uci_loop",
+    "ENGINE_NAME",
+    "ENGINE_VERSION",
+    "ENGINE_AUTHOR",
 ]

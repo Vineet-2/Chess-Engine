@@ -159,21 +159,16 @@ Perft recursively traverses the move tree up to depth $N$ and counts all leaf no
 
 ### Phase 5: Protocol & GUI Integration (UCI)
 
-The engine implements standard Universal Chess Interface commands:
-* `uci` $
-ightarrow$ Outputs engine name, authors, available configuration options, and concludes with `uciok`.
-* `isready` $
-ightarrow$ Responds with `readyok`.
-* `ucinewgame` $
-ightarrow$ Resets internal state, transpositions, and history tables.
-* `position [startpos | fen <FEN>] [moves <m1> ... <mn>]` $
-ightarrow$ Synchronizes board state.
-* `go [wtime <ms>] [btime <ms>] [depth <N>] [movetime <ms>]` $
-ightarrow$ Launches iterative deepening search and streams progress (`info depth ... score cp ... pv ...`).
-* `stop` $
-ightarrow$ Aborts search immediately and returns `bestmove <move>`.
-* `quit` $
-ightarrow$ Graceful termination.
+The engine implements full Universal Chess Interface (UCI) protocol compliance:
+- [x] **`uci`**: Handshake outputting engine identity (`id name`, `id author`), options (`Hash`), and concluding with `uciok`.
+- [x] **`isready`**: Synchronization response `readyok`.
+- [x] **`setoption name Hash value <N>`**: Dynamic Transposition Table memory resizing.
+- [x] **`ucinewgame`**: Reset internal board state, transposition tables, and move ordering heuristics.
+- [x] **`position [startpos | fen <FEN>] [moves <m1> ... <mn>]`**: Synchronizes board state with full move history playback.
+- [x] **`go [wtime <ms>] [btime <ms>] [winc <ms>] [binc <ms>] [movestogo <N>] [depth <N>] [movetime <ms>] [infinite]`**: Dynamic time control budgeting and iterative deepening search streaming (`info depth ... score cp/mate ... nodes ... nps ... time ... pv ...`).
+- [x] **`stop`**: Aborts active search immediately and returns `bestmove <move>`.
+- [x] **`quit`**: Graceful termination.
+- [x] **Developer CLI Utilities (`main.py`)**: Support for `--bench`, `--perft <depth>`, `--fen <fen>`, and `--eval`.
 
 Compatible GUIs for testing and play: **Cutechess**, **Arena**, **BanksiaGUI**, **Lichess Bot API**.
 
