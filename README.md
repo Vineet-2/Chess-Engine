@@ -170,7 +170,3 @@ To push the engine's search depth, speed, and playing strength (Elo) even higher
 - **Cython / C-Extensions:** Compiling core bitboard routines (`bitboard.py`, `movegen.py`) to C for near-native C/C++ execution speeds.
 
 ---
-
-## 📜 License
-
-MIT License. Open source and free to use, modify, and distribute.
