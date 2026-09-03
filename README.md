@@ -98,6 +98,11 @@ Phase 5: UCI Protocol & GUI   ◄── Phase 4: Evaluation & Search ◄──�
 ### Phase 3: Perft Testing & Movegen Verification
 Perft recursively traverses the move tree up to depth $N$ and counts all leaf nodes. Any discrepancy indicates a bug in move generation or rules compliance.
 
+- [x] **Recursive Perft Engine:** Traversal algorithm counting leaf nodes and verifying legal move trees.
+- [x] **Perft Divide Tool:** Per-move branching breakdown for pinpointing move generation discrepancies.
+- [x] **Detailed Leaf Categorization:** Granular counters for captures, en passant, castling, promotions, checks, and checkmates.
+- [x] **Standard Benchmark Suite:** Benchmarks verifying 6 standard CPW positions and measuring engine Nodes Per Second (NPS).
+
 #### Standard Test Positions:
 1. **Initial Position:** `rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1`
    - Depth 1: 20
@@ -111,7 +116,23 @@ Perft recursively traverses the move tree up to depth $N$ and counts all leaf no
    - Depth 3: 97,862
    - Depth 4: 4,085,603
 3. **Position 3 (Endgame & Promotions):** `8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1`
+   - Depth 1: 14
+   - Depth 2: 191
+   - Depth 3: 2,812
+   - Depth 4: 43,238
 4. **Position 4 (Discovered checks & Castling):** `r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1`
+   - Depth 1: 6
+   - Depth 2: 264
+   - Depth 3: 9,467
+   - Depth 4: 422,333
+5. **Position 5 (Talkchess / CPW):** `rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8`
+   - Depth 1: 44
+   - Depth 2: 1,486
+   - Depth 3: 62,379
+6. **Position 6:** `r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1 w - - 0 10`
+   - Depth 1: 46
+   - Depth 2: 2,079
+   - Depth 3: 89,890
 
 ---
 

@@ -57,6 +57,13 @@ from engine.movegen import (
     is_in_check,
     is_square_attacked,
 )
+from engine.perft import (
+    PerftResults,
+    perft,
+    perft_detailed,
+    perft_divide,
+    print_perft_divide,
+)
 from engine.types import (
     A1,
     A8,
@@ -195,4 +202,10 @@ __all__ = [
     "is_in_check",
     "generate_pseudo_legal_moves",
     "generate_legal_moves",
+    # Perft
+    "perft",
+    "perft_divide",
+    "print_perft_divide",
+    "perft_detailed",
+    "PerftResults",
 ]
