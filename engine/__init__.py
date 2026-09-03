@@ -57,12 +57,22 @@ from engine.movegen import (
     is_in_check,
     is_square_attacked,
 )
+from engine.evaluate import evaluate
 from engine.perft import (
     PerftResults,
     perft,
     perft_detailed,
     perft_divide,
     print_perft_divide,
+)
+from engine.search import SearchResult, Searcher
+from engine.tt import (
+    MATE_SCORE,
+    MATE_THRESHOLD,
+    TT_EXACT,
+    TT_LOWERBOUND,
+    TT_UPPERBOUND,
+    TranspositionTable,
 )
 from engine.types import (
     A1,
@@ -208,4 +218,16 @@ __all__ = [
     "print_perft_divide",
     "perft_detailed",
     "PerftResults",
+    # Evaluate
+    "evaluate",
+    # Transposition Table
+    "TranspositionTable",
+    "TT_EXACT",
+    "TT_LOWERBOUND",
+    "TT_UPPERBOUND",
+    "MATE_SCORE",
+    "MATE_THRESHOLD",
+    # Search
+    "Searcher",
+    "SearchResult",
 ]

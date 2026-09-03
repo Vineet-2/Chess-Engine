@@ -139,26 +139,21 @@ Perft recursively traverses the move tree up to depth $N$ and counts all leaf no
 ### Phase 4: Static Evaluation & Search Algorithm
 
 #### 1. Static Evaluation Function
-$$	ext{Score} = \sum (	ext{Material}_{	ext{white}} - 	ext{Material}_{	ext{black}}) + \sum (	ext{PST}_{	ext{white}} - 	ext{PST}_{	ext{black}})$$
-
-* **Material Weights (Centipawns):**
-  - Pawn: $100$
-  - Knight: $320$
-  - Bishop: $330$
-  - Rook: $500$
-  - Queen: $900$
-  - King: $20000$
-* **Piece-Square Tables (PSTs):** Positional bonuses encouraging center control, knight centralization, pawn advancement, and king safety (opening vs. endgame tables).
+- [x] **Material & Piece-Square Tables (PSTs):** PeSTO / CPW classical PSTs for all piece types with rank-mirroring for black.
+- [x] **Tapered Game Phase Evaluation:** Smooth interpolation between opening/middlegame and endgame values based on non-pawn material.
+- [x] **Positional Heuristics:** Bishop pair bonus, doubled pawn penalties, isolated pawn penalties.
 
 #### 2. Search Pipeline
-* **Negamax Formulation:** Symmetric search evaluating position relative to the side to move.
-* **Alpha-Beta Pruning:** Eliminates suboptimal branches when $eta \le lpha$.
-* **Quiescence Search:** Evaluates captures recursively at leaf nodes to eliminate the horizon effect.
-* **Move Ordering (Crucial for Alpha-Beta efficiency):**
-  1. PV-Move (Principal Variation from previous iteration / TT).
-  2. MVV-LVA (Most Valuable Victim – Least Valuable Attacker) for captures.
-  3. Killer Moves (quiet moves causing cutoffs at the same depth).
-  4. History Heuristic (quiet moves with proven track record).
+- [x] **Negamax with Alpha-Beta Pruning:** Symmetric search evaluating positions with alpha-beta cutoffs.
+- [x] **Quiescence Search:** Recursive capture sequence evaluation to eliminate the horizon effect.
+- [x] **Move Ordering Heuristics:**
+  - Hash move from Transposition Table.
+  - MVV-LVA (Most Valuable Victim - Least Valuable Attacker) for captures.
+  - Queen promotion prioritization.
+  - Killer moves heuristic (2 slots per ply).
+  - History heuristic table (`history[color][from][to]`).
+- [x] **Transposition Table:** Zobrist hash table caching exact scores, bounds, and best moves with mate distance normalization.
+- [x] **Iterative Deepening & Time Management:** Incremental depth searching (1, 2, 3...) with time limit checks and PV extraction.
 
 ---
 
